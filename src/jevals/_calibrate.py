@@ -3,8 +3,8 @@
     jevals calibrate labeled.jsonl --eval evals/tool_call_risk.yaml --label human_decision
 
 Each row is a sample plus a label field. For a pass/fail eval the label is a bool (or "pass"/"fail").
-For a choice-shaped eval (tool_call_risk) the label is the option a human would have picked;
-"approve" counts as positive.
+For ChoiceEval, a human label matching an option is positive if it belongs to the eval's
+`good` options (e.g. "correct" for tool_choice). Other labels use the pass/fail aliases.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ._eval import Eval
+from ._eval import ChoiceEval, Eval
 from ._runner import DatasetReport, aevaluate_dataset
 from .backends import Backend
 from .backends._base import run_coro_sync
@@ -167,6 +167,9 @@ async def acalibrate(
     thresholds: Sequence[float] | None = None,
 ) -> Calibration:
     labels = [r.get(label) for r in rows]
+    if isinstance(ev, ChoiceEval) and ev.good:
+        # Match the options whose probabilities contribute to ChoiceEval.score.
+        labels = [v in ev.good if isinstance(v, str) and v in ev.options else v for v in labels]
     samples = [{k: v for k, v in r.items() if k != label} for r in rows]
     report = await aevaluate_dataset(samples, [ev], backend)
     current = getattr(ev, "threshold", None)
