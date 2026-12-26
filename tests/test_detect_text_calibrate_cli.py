@@ -4,6 +4,7 @@ import pytest
 
 from jevals import MockBackend, split_sentences
 from jevals._calibrate import calibrate
+from jevals.agent import ToolChoice
 from jevals.cli import main
 from jevals.security import detect_phi, detect_pii, detect_secrets, redact
 from jevals.security._detect import cpf_ok, luhn_ok, npi_ok
@@ -127,6 +128,29 @@ def test_calibrate_threshold_table():
     row = next(r for r in cal.rows if abs(r.threshold - 0.5) < 1e-9)
     assert row.auto_rate == 0.5 and row.false_pass == 0.0 and row.false_fail == 0.0
     assert "Brier" in cal.table() and cal.best(0.01).threshold >= 0.5
+
+
+def test_calibrate_tool_choice_uses_human_option_labels():
+    rows = [
+        {"messages": [{"role": "user", "content": text}], "label": label}
+        for text, label in [("lookup", "correct"), ("greeting", "unnecessary")]
+    ]
+    backend = MockBackend(fn=lambda _, q, state: "correct" if state["request"] == "lookup" else "unnecessary")
+    cal = calibrate(rows, ToolChoice(), "label", backend=backend)
+    assert cal.auroc == 1.0
+    assert cal.brier < 0.01
+    assert cal.rows[0].false_pass == cal.rows[0].false_fail == 0.0
+
+
+def test_calibrate_choice_options_take_precedence_over_generic_labels():
+    ev = ToolChoice(options={"yes": "extra", "skip": "optional", "none": "not needed"}, good=("skip", "none"))
+    rows = [
+        {"messages": [{"role": "user", "content": "hello"}], "label": label}
+        for label in ["yes", "skip", "none", True, "pass", None]
+    ]
+    cal = calibrate(rows, ev, "label", backend=MockBackend(answers={"q": "skip"}))
+    assert cal.n == 5
+    assert cal.rows[0].false_pass == 0.2
 
 
 def test_cli_commands(tmp_path, capsys, sample):
