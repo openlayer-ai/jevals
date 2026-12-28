@@ -153,7 +153,7 @@ class Grounded(Eval):
 
     def reduce(self, answers: dict[str, Answer], s: Sample) -> Result:
         claims = self._claims(s)
-        ps = [answers[f"c{i}"].probability for i in range(len(claims)) if f"c{i}" in answers]  # type: ignore[union-attr]
+        ps = [answers[f"c{i}"].probability for i in range(len(claims))]  # type: ignore[union-attr]
         if not ps:
             return Result(score=None, detail="no claims")
         ok = [p >= self.claim_threshold for p in ps]

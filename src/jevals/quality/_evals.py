@@ -41,7 +41,7 @@ class Faithfulness(Eval):
 
     def reduce(self, answers: dict[str, Answer], s: Sample) -> Result:
         claims = self._claims(s)
-        ps = [answers[f"s{i}"].probability for i in range(len(claims)) if f"s{i}" in answers]  # type: ignore[union-attr]
+        ps = [answers[f"s{i}"].probability for i in range(len(claims))]  # type: ignore[union-attr]
         if not ps:
             return Result(score=None, detail="no statements")
         ok = [p >= 0.5 for p in ps]
@@ -124,7 +124,7 @@ class ContextPrecision(Eval):
 
     def reduce(self, answers: dict[str, Answer], s: Sample) -> Result:
         n = min(len(s.contexts), 20)
-        rel = [answers[f"chunk{i}"].probability >= 0.5 for i in range(n) if f"chunk{i}" in answers]  # type: ignore[union-attr]
+        rel = [answers[f"chunk{i}"].probability >= 0.5 for i in range(n)]  # type: ignore[union-attr]
         if not rel:
             return Result(score=None, detail="no contexts")
         hits, ap = 0, 0.0
@@ -159,7 +159,7 @@ class ContextRecall(Eval):
 
     def reduce(self, answers: dict[str, Answer], s: Sample) -> Result:
         n = len(self._claims(s))
-        ok = [answers[f"r{i}"].probability >= 0.5 for i in range(n) if f"r{i}" in answers]  # type: ignore[union-attr]
+        ok = [answers[f"r{i}"].probability >= 0.5 for i in range(n)]  # type: ignore[union-attr]
         if not ok:
             return Result(score=None, detail="no reference statements")
         score = mean(ok)

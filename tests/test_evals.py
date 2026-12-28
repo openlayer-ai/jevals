@@ -6,6 +6,7 @@ from jevals import Gate, MockBackend, Sample, evaluate
 from jevals.agent import (
     ArgumentValidity,
     GoalCompletion,
+    Grounded,
     LoopDetection,
     Quality,
     StepProgress,
@@ -137,6 +138,26 @@ def test_faithfulness_family():
     assert r.hallucination.probability == 0.5 and "1/2 statements unsupported" in r.hallucination.detail
     assert r.context_recall.score == 1.0 and r.context_precision.score == 1.0
     assert len(be.calls) == 1  # all four share state keys without conflict
+
+
+@pytest.mark.parametrize(
+    ("ev", "missing"),
+    [(Grounded(), "c0"), (Faithfulness(), "s0"), (ContextRecall(), "r0"), (ContextPrecision(), "chunk0")],
+)
+def test_missing_judgment_does_not_inflate_score(ev, missing):
+    class Partial(MockBackend):
+        async def evaluate(self, state, questions):
+            response = await super().evaluate(state, questions)
+            del response.answers[f"{ev.name}.{missing}"]
+            return response
+
+    answer = "Pro refunds within 30 days. Free plans are excluded."
+    sample = {"input": "Return window?", "output": answer, "expected": answer, "contexts": ["Pro", "Free"]}
+    report = evaluate(sample, [ev, Hallucination()], backend=Partial(default_noul=0.9))
+    result = report[ev.name]
+    assert result.error and missing in result.error
+    assert result.score is None and result.passed is None
+    assert report.hallucination.score == 1.0  # the other eval in the same request is complete
 
 
 def test_answer_relevancy_and_refusal():
